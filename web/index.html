@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#070B14" />
+  <meta name="description" content="ليزر أرينا AR — لعبة تصويب وأكشن جماعية بالواقع المعزز باستخدام كاميرا المتصفح ومستشعرات الحركة." />
+  <title>ليزر أرينا AR</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Main Tabbed Hub -->
+    <main id="hub-view" class="hub-view">
+      <div class="hub-container">
+        <!-- LOBBY TAB -->
+        <section id="tab-lobby" class="tab-panel active" aria-label="الساحة">
+          <div class="card profile-card">
+            <div class="profile-top">
+              <div class="profile-id">
+                <div class="level-orb" id="profile-level">1</div>
+                <div>
+                  <h1 class="profile-name" id="profile-name">مقاتل الليزر</h1>
+                  <p class="profile-rank" id="profile-rank">مبتدئ • مستوى 1</p>
+                </div>
+              </div>
+              <div class="coin-pill">
+                <span class="coin-dot"></span>
+                <span class="mono" id="profile-coins">300</span>
+              </div>
+            </div>
+            <div class="xp-bar"><div class="xp-fill" id="profile-xp-fill"></div></div>
+            <div class="stats-row">
+              <div class="stat-pill"><span class="stat-val lime mono" id="stat-wins">0</span><span class="stat-lbl">فوز</span></div>
+              <div class="stat-pill"><span class="stat-val coral mono" id="stat-kills">0</span><span class="stat-lbl">إصابة</span></div>
+              <div class="stat-pill"><span class="stat-val cyan mono" id="stat-wave">0</span><span class="stat-lbl">أفضل موجة</span></div>
+            </div>
+          </div>
+
+          <!-- Daily Reward Banner -->
+          <div id="daily-banner" class="card daily-card">
+            <div>
+              <h2 class="gold">مكافأة الدخول اليومي جاهزة!</h2>
+              <p>180 عملة + صندوق غنائم (فرصة لصندوق نادر)</p>
+            </div>
+            <button id="btn-claim-daily" class="btn btn-gold">استلام</button>
+          </div>
+
+          <!-- Active Loadout -->
+          <button id="btn-open-arsenal" class="card loadout-card" type="button">
+            <canvas id="lobby-weapon-canvas" width="220" height="104" class="weapon-thumb"></canvas>
+            <div class="loadout-info">
+              <span class="muted small">العتاد الجاهز للمعركة</span>
+              <strong class="mono white" id="lobby-weapons-text">Viper / Hornet</strong>
+              <span class="cyan small" id="lobby-powerup-text">⚡ جهاز التبريد</span>
+            </div>
+          </button>
+
+          <h2 class="section-title">أوضاع اللعب</h2>
+
+          <!-- Solo Hero Mode -->
+          <button id="btn-mode-solo" class="mode-hero" type="button">
+            <div class="mode-hero-overlay">
+              <span class="badge coral-badge">الوضع الفردي • SOLO</span>
+              <h3>غزو الدرونز والزعماء</h3>
+              <p>واجه موجات طائرات مسيّرة داخل غرفتك وزعماء أقوياء كل 3 موجات.</p>
+              <span class="lime bold">ابدأ فوراً ←</span>
+            </div>
+          </button>
+
+          <!-- Multiplayer Cards -->
+          <div class="mode-grid">
+            <button id="btn-mode-ffa" class="card mode-card cyan-border" type="button">
+              <div class="mode-icon cyan-bg">⚔️</div>
+              <h3>الكل ضد الكل</h3>
+              <p>حتى 4 لاعبين<br />آخر صامد يفوز</p>
+              <span class="cyan bold small">إنشاء غرفة ←</span>
+            </button>
+            <button id="btn-mode-teams" class="card mode-card lime-border" type="button">
+              <div class="mode-icon lime-bg">🛡️</div>
+              <h3>معارك الفرق</h3>
+              <p>3 ضد 3 (6 لاعبين)<br />عمل جماعي تكتيكي</p>
+              <span class="lime bold small">إنشاء غرفة ←</span>
+            </button>
+          </div>
+
+          <button id="btn-open-join" class="btn btn-outline full-width" type="button">
+            🔑 انضم إلى غرفة خاصة بكود 4 أحرف
+          </button>
+
+          <div class="card edit-name-card">
+            <label for="callsign-input" class="small muted">اسمك في الساحة:</label>
+            <div class="inline-row">
+              <input id="callsign-input" type="text" maxlength="24" placeholder="مقاتل الليزر" />
+              <button id="btn-save-name" class="btn btn-cyan" type="button">حفظ</button>
+            </div>
+          </div>
+
+          <p class="footer-credit">Sunbird Creative Labs LLC • نسخة الويب الجاهزة للنشر على Vercel</p>
+        </section>
+
+        <!-- ARSENAL & GUNSMITH TAB -->
+        <section id="tab-arsenal" class="tab-panel" aria-label="الترسانة">
+          <div class="tab-header">
+            <div>
+              <h2>الترسانة وتخصيص الأسلحة</h2>
+              <p class="muted small">Gunsmith • مناظير، كاتم صوت، ليزر، وألوان</p>
+            </div>
+            <div class="coin-pill">
+              <span class="coin-dot"></span>
+              <span class="mono" id="arsenal-coins">300</span>
+            </div>
+          </div>
+          <div id="weapons-list" class="stack"></div>
+
+          <h2 class="section-title">التعزيزات التكتيكية (اختر واحدة)</h2>
+          <div id="powerups-list" class="stack"></div>
+        </section>
+
+        <!-- LOOT BOXES TAB -->
+        <section id="tab-loot" class="tab-panel" aria-label="الغنائم">
+          <div class="tab-header">
+            <div>
+              <h2>خزنة صناديق الغنائم</h2>
+              <p class="muted small">4 درجات ندرة لفتح الأسلحة والتطويرات</p>
+            </div>
+            <div class="coin-pill">
+              <span class="coin-dot"></span>
+              <span class="mono" id="loot-coins">300</span>
+            </div>
+          </div>
+          <div class="loot-hero">
+            <div>
+              <h3>افتح الصناديق واحصل على ترقيات فورية</h3>
+              <p>اكسب صناديق إضافية بالفوز، التقدم في الرتبة، والدخول اليومي.</p>
+            </div>
+          </div>
+          <div id="loot-list" class="stack"></div>
+        </section>
+
+        <!-- LEADERBOARD TAB -->
+        <section id="tab-leaderboard" class="tab-panel" aria-label="المتصدرون">
+          <div class="tab-header">
+            <div>
+              <h2>لوحة المتصدرين</h2>
+              <p class="muted small">ترتيبك وسجل مبارياتك المباشر</p>
+            </div>
+          </div>
+          <div class="card sync-note">
+            <strong>مزامنة المتصفح:</strong> الغرف الجماعية تتزامن فورياً بين نوافذ المتصفح المفتوحة عبر <code>BroadcastChannel</code>، وللعب العالمي عبر الإنترنت بين هواتف مختلفة يمكنك ربط إعدادات <code>FIREBASE_CONFIG</code> في <code>app.js</code>.
+          </div>
+          <div id="leaderboard-list" class="stack"></div>
+          <h2 class="section-title">سجل مبارياتك الأخيرة</h2>
+          <div id="history-list" class="stack"></div>
+        </section>
+      </div>
+
+      <!-- Bottom Navigation -->
+      <nav class="bottom-nav" aria-label="التنقل الرئيسي">
+        <button class="nav-btn active" data-tab="lobby" type="button">
+          <span class="nav-icon">🎯</span><span>الساحة</span>
+        </button>
+        <button class="nav-btn" data-tab="arsenal" type="button">
+          <span class="nav-icon">🔧</span><span>الترسانة</span>
+        </button>
+        <button class="nav-btn" data-tab="loot" type="button">
+          <span class="nav-icon">🎁</span><span>الغنائم</span>
+        </button>
+        <button class="nav-btn" data-tab="leaderboard" type="button">
+          <span class="nav-icon">🏆</span><span>المتصدرون</span>
+        </button>
+      </nav>
+    </main>
+
+    <!-- ROOM WAITING SCREEN -->
+    <section id="room-view" class="overlay-view hidden" aria-label="غرفة الانتظار">
+      <div class="room-container">
+        <div class="room-top">
+          <button id="btn-room-leave" class="btn-icon" type="button" aria-label="مغادرة">→</button>
+          <h2 id="room-mode-title">غرفة الكل ضد الكل</h2>
+          <span style="width:48px"></span>
+        </div>
+
+        <div class="card room-code-card">
+          <p class="muted small">شارك هذا الكود مع أصدقائك في نفس المكان</p>
+          <div id="room-code-display" class="room-code mono">A7K9</div>
+          <button id="btn-copy-code" class="btn btn-outline" type="button">نسخ الكود</button>
+        </div>
+
+        <div id="room-team-picker" class="inline-row hidden">
+          <button id="btn-team-alpha" class="btn btn-cyan full-width" type="button">فريق ألفا</button>
+          <button id="btn-team-beta" class="btn btn-coral full-width" type="button">فريق بيتا</button>
+        </div>
+
+        <h3 class="section-title" id="room-players-count">اللاعبون المتصلون (1/4)</h3>
+        <div id="room-roster" class="stack flex-1"></div>
+
+        <button id="btn-room-start" class="btn btn-lime full-width btn-lg" type="button">ابدأ المعركة الآن!</button>
+        <p id="room-wait-msg" class="cyan center hidden">بانتظار قائد الغرفة لبدء المباراة...</p>
+      </div>
+    </section>
+
+    <!-- FULLSCREEN AR BATTLE VIEW -->
+    <section id="battle-view" class="battle-view hidden" aria-label="ساحة المعركة">
+      <video id="camera-video" class="camera-video" autoplay playsinline muted></video>
+      <canvas id="arena-canvas" class="arena-canvas"></canvas>
+
+      <!-- FX overlays -->
+      <div id="fx-damage" class="fx-layer fx-damage"></div>
+      <div id="fx-smoke" class="fx-layer fx-smoke"></div>
+      <div id="fx-flash" class="fx-layer fx-flash"></div>
+      <div id="hit-marker" class="hit-marker hidden"></div>
+      <div id="powerup-banner" class="powerup-banner hidden"></div>
+
+      <!-- Top HUD -->
+      <header class="battle-hud-top">
+        <div class="hud-row">
+          <button id="btn-arena-exit" class="hud-circle-btn" type="button" aria-label="خروج">✕</button>
+          <div class="hud-score-pill">
+            <span id="hud-wave" class="cyan">موجة 1</span>
+            <span id="hud-score" class="gold mono">0 PTS</span>
+            <span id="hud-kills" class="lime">0 إقصاء</span>
+          </div>
+          <button id="btn-enable-camera" class="hud-circle-btn" type="button" aria-label="تشغيل الكاميرا">📷</button>
+        </div>
+        <div class="hud-row">
+          <div class="hp-box">
+            <span>❤️</span>
+            <div class="hp-bar"><div id="hud-hp-fill" class="hp-fill"></div></div>
+            <span id="hud-hp-text" class="mono">100</span>
+          </div>
+          <div id="hud-shield-box" class="shield-box hidden">🛡️ <span id="hud-shield-text" class="mono">0</span></div>
+          <div id="hud-mode-badge" class="sim-badge">وضع المحاكاة</div>
+        </div>
+      </header>
+
+      <!-- First-person weapon canvas -->
+      <canvas id="fp-weapon-canvas" width="320" height="150" class="fp-weapon-canvas"></canvas>
+
+      <!-- Bottom Controls -->
+      <footer class="battle-hud-bottom">
+        <div class="hud-col">
+          <button id="btn-powerup-fire" class="powerup-btn" type="button">
+            <span>⚡</span>
+            <span id="powerup-cd-text" class="small">جاهز</span>
+          </button>
+          <button id="btn-swap-weapon" class="swap-btn" type="button">
+            <span>⇄</span>
+            <span id="active-weapon-name" class="mono">Viper</span>
+          </button>
+        </div>
+
+        <div class="hud-col center-items">
+          <button id="btn-scope-toggle" class="scope-btn hidden" type="button">◎ منظار</button>
+          <div class="heat-bar"><div id="hud-heat-fill" class="heat-fill"></div></div>
+          <button id="btn-fire" class="fire-btn" type="button">إطلاق</button>
+        </div>
+      </footer>
+
+      <!-- End Match Modal -->
+      <div id="match-over-modal" class="modal-backdrop hidden">
+        <div class="card modal-card center">
+          <h2 id="match-over-title" class="lime">انتهت معركة الدرونز</h2>
+          <div id="match-over-score" class="match-score gold mono">0 PTS</div>
+          <div class="stats-row">
+            <div class="stat-pill"><span id="match-over-kills" class="stat-val white mono">0</span><span class="stat-lbl">إقصاء</span></div>
+            <div class="stat-pill"><span id="match-over-wave" class="stat-val cyan mono">1</span><span class="stat-lbl">موجة</span></div>
+          </div>
+          <p id="match-over-reward" class="muted"></p>
+          <button id="btn-match-return" class="btn btn-cyan full-width" type="button">العودة إلى الساحة</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SAFETY WARNING MODAL -->
+    <div id="safety-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="card modal-card">
+        <h2 class="gold">⚠️ ملاحظة أمان مهمة</h2>
+        <p>تعتمد اللعبة على الحركة الجسدية الفعلية والنظر إلى شاشة الهاتف. يرجى إخلاء المكان من أي عوائق أو أشياء قابلة للكسر والانتباه لمحيطك قبل بدء المباراة.</p>
+        <div class="inline-row">
+          <button id="btn-safety-cancel" class="btn btn-outline full-width" type="button">إلغاء</button>
+          <button id="btn-safety-confirm" class="btn btn-cyan full-width" type="button">فهمت، ابدأ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- JOIN ROOM MODAL -->
+    <div id="join-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="card modal-card">
+        <h2>دخول غرفة خاصة</h2>
+        <p class="muted small">أدخل الكود المكون من 4 أحرف أو أرقام:</p>
+        <input id="join-code-input" type="text" maxlength="4" class="code-input mono" placeholder="A7K9" />
+        <div class="inline-row">
+          <button id="btn-join-cancel" class="btn btn-outline full-width" type="button">إلغاء</button>
+          <button id="btn-join-confirm" class="btn btn-cyan full-width" type="button">دخول</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- GUNSMITH MODAL -->
+    <div id="gunsmith-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="card modal-card gunsmith-card">
+        <div class="tab-header">
+          <h2 id="gs-title" class="cyan mono">Gunsmith • Viper</h2>
+          <span id="gs-level" class="chip gold-chip">Lv.1</span>
+        </div>
+        <canvas id="gs-weapon-canvas" width="320" height="120" class="weapon-preview"></canvas>
+        <div id="gs-options" class="stack"></div>
+        <div class="inline-row">
+          <button id="btn-gs-upgrade" class="btn btn-outline full-width" type="button">ترقية</button>
+          <button id="btn-gs-save" class="btn btn-lime full-width" type="button">حفظ التخصيص</button>
+        </div>
+        <button id="btn-gs-close" class="btn btn-ghost full-width" type="button">إغلاق</button>
+      </div>
+    </div>
+
+    <!-- LOOT REVEAL MODAL -->
+    <div id="loot-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="card modal-card center">
+        <div class="loot-reveal-icon">🎁</div>
+        <h2 id="loot-reveal-title" class="gold">مكافأة!</h2>
+        <span id="loot-reveal-rarity" class="chip gold-chip">أسطوري</span>
+        <p id="loot-reveal-sub"></p>
+        <button id="btn-loot-dismiss" class="btn btn-gold full-width" type="button">رائع!</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
