@@ -1,0 +1,195 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated player profile, rank progression, loadout selection, and loot box inventory. No PII such as email is stored.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "Public player callsign (1-40 chars)." },
+        "rankName": { "type": "string", "description": "Localized rank tier title." },
+        "xp": { "type": "integer", "description": "Cumulative experience points." },
+        "level": { "type": "integer", "description": "Player level derived from XP (>=1)." },
+        "coins": { "type": "integer", "description": "In-game currency earned via matches and rewards." },
+        "wins": { "type": "integer", "description": "Total wins." },
+        "losses": { "type": "integer", "description": "Total losses." },
+        "kills": { "type": "integer", "description": "Total eliminations across modes." },
+        "soloBestWave": { "type": "integer", "description": "Highest wave reached in Solo drone mode." },
+        "primaryWeaponId": {
+          "type": "string",
+          "enum": ["viper", "hornet", "kodiak", "stingray", "piranha"]
+        },
+        "secondaryWeaponId": {
+          "type": "string",
+          "enum": ["viper", "hornet", "kodiak", "stingray", "piranha"]
+        },
+        "selectedPowerUp": {
+          "type": "string",
+          "enum": ["cooldown", "flashbang", "smoke", "regen_shield"]
+        },
+        "ownedWeapons": {
+          "type": "array",
+          "description": "Bounded list (<= 10) of unlocked weapon IDs."
+        },
+        "dailyClaimDay": { "type": "integer", "description": "UTC epoch day of the last claimed daily reward." },
+        "lootBoxesCommon": { "type": "integer", "description": "Count of Common loot boxes." },
+        "lootBoxesRare": { "type": "integer", "description": "Count of Rare loot boxes." },
+        "lootBoxesEpic": { "type": "integer", "description": "Count of Epic loot boxes." },
+        "lootBoxesLegendary": { "type": "integer", "description": "Count of Legendary loot boxes." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "rankName",
+        "xp",
+        "level",
+        "coins",
+        "wins",
+        "losses",
+        "kills",
+        "soloBestWave",
+        "primaryWeaponId",
+        "secondaryWeaponId",
+        "selectedPowerUp",
+        "ownedWeapons",
+        "dailyClaimDay",
+        "lootBoxesCommon",
+        "lootBoxesRare",
+        "lootBoxesEpic",
+        "lootBoxesLegendary",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WeaponConfig": {
+      "title": "WeaponConfig",
+      "description": "Per-weapon Gunsmith customization and upgrade state.",
+      "type": "object",
+      "properties": {
+        "weaponId": {
+          "type": "string",
+          "enum": ["viper", "hornet", "kodiak", "stingray", "piranha"]
+        },
+        "upgradeLevel": { "type": "integer", "description": "1 to 10." },
+        "scopeId": {
+          "type": "string",
+          "enum": ["none", "red_dot", "holo_x2", "thermal_x4"]
+        },
+        "muzzleId": {
+          "type": "string",
+          "enum": ["none", "suppressor", "compensator"]
+        },
+        "laserId": {
+          "type": "string",
+          "enum": ["none", "cyan_dot", "pulse_beam"]
+        },
+        "skinId": {
+          "type": "string",
+          "enum": ["obsidian", "cyan_pulse", "crimson_viper", "gold_apex", "lime_volt"]
+        },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["weaponId", "upgradeLevel", "scopeId", "muzzleId", "laserId", "skinId", "updatedAt"]
+    },
+    "MatchRecord": {
+      "title": "MatchRecord",
+      "description": "Immutable personal match history log.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "mode": { "type": "string", "enum": ["solo", "ffa", "teams"] },
+        "result": { "type": "string", "enum": ["win", "loss", "completed"] },
+        "kills": { "type": "integer" },
+        "score": { "type": "integer" },
+        "waveReached": { "type": "integer" },
+        "xpEarned": { "type": "integer" },
+        "coinsEarned": { "type": "integer" },
+        "weaponUsed": { "type": "string" },
+        "roomCode": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "mode", "result", "kills", "score", "waveReached", "xpEarned", "coinsEarned", "weaponUsed", "roomCode", "createdAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public real-time global leaderboard entry (zero PII).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "rankName": { "type": "string" },
+        "score": { "type": "integer" },
+        "wins": { "type": "integer" },
+        "kills": { "type": "integer" },
+        "soloBestWave": { "type": "integer" },
+        "level": { "type": "integer" },
+        "favoriteWeapon": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "rankName", "score", "wins", "kills", "soloBestWave", "level", "favoriteWeapon", "updatedAt"]
+    },
+    "GameRoom": {
+      "title": "GameRoom",
+      "description": "Private 4-character multiplayer AR Laser Tag room supporting FFA (up to 4) and Teams 3v3 (up to 6).",
+      "type": "object",
+      "properties": {
+        "hostUid": { "type": "string" },
+        "mode": { "type": "string", "enum": ["ffa", "teams"] },
+        "status": { "type": "string", "enum": ["waiting", "playing", "finished"] },
+        "maxPlayers": { "type": "integer" },
+        "memberUids": { "type": "array" },
+        "playerNames": { "type": "object" },
+        "playerTeams": { "type": "object" },
+        "playerWeapons": { "type": "object" },
+        "playerScores": { "type": "object" },
+        "playerHp": { "type": "object" },
+        "playerKills": { "type": "object" },
+        "winnerUid": { "type": "string" },
+        "winnerTeam": { "type": "string", "enum": ["", "alpha", "beta"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "hostUid",
+        "mode",
+        "status",
+        "maxPlayers",
+        "memberUids",
+        "playerNames",
+        "playerTeams",
+        "playerWeapons",
+        "playerScores",
+        "playerHp",
+        "playerKills",
+        "winnerUid",
+        "winnerTeam",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private owner-scoped player profile and inventory."
+    },
+    "/users/{userId}/weapons/{weaponId}": {
+      "schema": { "$ref": "#/entities/WeaponConfig" },
+      "description": "Owner-scoped Gunsmith weapon attachments and upgrade level."
+    },
+    "/users/{userId}/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/MatchRecord" },
+      "description": "Owner-scoped immutable match history records."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Publicly readable (authenticated, capped limit) global leaderboard."
+    },
+    "/rooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/GameRoom" },
+      "description": "Private 4-character multiplayer match room with parallel roster maps."
+    }
+  }
+}

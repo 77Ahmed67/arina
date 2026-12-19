@@ -1,0 +1,6 @@
+{
+  "name": "ليزر أرينا AR",
+  "description": "لعبة تصويب وأكشن جماعية بالواقع المعزز (AR Laser Tag) باستخدام الكاميرا ومستشعرات الحركة، مع أوضاع فردي وفرق والكل ضد الكل، وتخصيص الأسلحة وصناديق الغنائم ولوحة المتصدرين.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

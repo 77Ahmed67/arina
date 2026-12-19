@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">ليزر أرينا AR</string>
+    <string name="studio_credit">Sunbird Creative Labs LLC</string>
+    <string name="nav_lobby">الساحة</string>
+    <string name="nav_arsenal">الترسانة</string>
+    <string name="nav_loot">الغنائم</string>
+    <string name="nav_leaderboard">المتصدرون</string>
+    <string name="sign_in_google">الدخول بحساب Google</string>
+    <string name="sign_out">تسجيل الخروج</string>
+    <string name="safety_title">ملاحظة أمان مهمة</string>
+    <string name="safety_body">تعتمد اللعبة على الحركة الجسدية الفعلية والنظر إلى شاشة الهاتف. يرجى إخلاء المكان من أي عوائق أو أشياء قابلة للكسر والانتباه لمحيطك قبل بدء المباراة.</string>
+    <string name="safety_confirm">فهمت، ابدأ المعركة</string>
+    <string name="cancel">إلغاء</string>
+</resources>

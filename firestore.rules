@@ -1,0 +1,357 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() == 4 && code.matches('^[A-Z0-9]{4}$');
+    }
+
+    function isValidWeaponId(w) {
+      return w is string && w in ['viper', 'hornet', 'kodiak', 'stingray', 'piranha'];
+    }
+
+    function isValidPowerUp(p) {
+      return p is string && p in ['cooldown', 'flashbang', 'smoke', 'regen_shield'];
+    }
+
+    function isNonNegInt(v) {
+      return v is int && v >= 0 && v <= 100000000;
+    }
+
+    function isValidPastOrNowTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+        data.rankName is string && data.rankName.size() >= 1 && data.rankName.size() <= 30 &&
+        isNonNegInt(data.xp) &&
+        data.level is int && data.level >= 1 && data.level <= 999 &&
+        isNonNegInt(data.coins) &&
+        isNonNegInt(data.wins) &&
+        isNonNegInt(data.losses) &&
+        isNonNegInt(data.kills) &&
+        isNonNegInt(data.soloBestWave) &&
+        isValidWeaponId(data.primaryWeaponId) &&
+        isValidWeaponId(data.secondaryWeaponId) &&
+        isValidPowerUp(data.selectedPowerUp) &&
+        data.ownedWeapons is list && data.ownedWeapons.size() >= 1 && data.ownedWeapons.size() <= 10 &&
+        (data.ownedWeapons.size() == 0 || data.ownedWeapons[0] is string) &&
+        isNonNegInt(data.dailyClaimDay) &&
+        data.lootBoxesCommon is int && data.lootBoxesCommon >= 0 && data.lootBoxesCommon <= 10000 &&
+        data.lootBoxesRare is int && data.lootBoxesRare >= 0 && data.lootBoxesRare <= 10000 &&
+        data.lootBoxesEpic is int && data.lootBoxesEpic >= 0 && data.lootBoxesEpic <= 10000 &&
+        data.lootBoxesLegendary is int && data.lootBoxesLegendary >= 0 && data.lootBoxesLegendary <= 10000 &&
+        isValidPastOrNowTimestamp(data.createdAt) &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidWeaponConfig(data) {
+      return isValidWeaponId(data.weaponId) &&
+        data.upgradeLevel is int && data.upgradeLevel >= 1 && data.upgradeLevel <= 10 &&
+        data.scopeId is string && data.scopeId in ['none', 'red_dot', 'holo_x2', 'thermal_x4'] &&
+        data.muzzleId is string && data.muzzleId in ['none', 'suppressor', 'compensator'] &&
+        data.laserId is string && data.laserId in ['none', 'cyan_dot', 'pulse_beam'] &&
+        data.skinId is string && data.skinId in ['obsidian', 'cyan_pulse', 'crimson_viper', 'gold_apex', 'lime_volt'] &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidMatchRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.mode is string && data.mode in ['solo', 'ffa', 'teams'] &&
+        data.result is string && data.result in ['win', 'loss', 'completed'] &&
+        isNonNegInt(data.kills) &&
+        isNonNegInt(data.score) &&
+        isNonNegInt(data.waveReached) &&
+        isNonNegInt(data.xpEarned) &&
+        isNonNegInt(data.coinsEarned) &&
+        data.weaponUsed is string && data.weaponUsed.size() >= 1 && data.weaponUsed.size() <= 20 &&
+        data.roomCode is string && data.roomCode.size() <= 4 &&
+        isValidPastOrNowTimestamp(data.createdAt);
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+        data.rankName is string && data.rankName.size() >= 1 && data.rankName.size() <= 30 &&
+        isNonNegInt(data.score) &&
+        isNonNegInt(data.wins) &&
+        isNonNegInt(data.kills) &&
+        isNonNegInt(data.soloBestWave) &&
+        data.level is int && data.level >= 1 && data.level <= 999 &&
+        data.favoriteWeapon is string && data.favoriteWeapon.size() >= 1 && data.favoriteWeapon.size() <= 20 &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidGameRoom(data) {
+      return data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+        data.mode is string && data.mode in ['ffa', 'teams'] &&
+        data.status is string && data.status in ['waiting', 'playing', 'finished'] &&
+        data.maxPlayers is int && (
+          (data.mode == 'ffa' && data.maxPlayers == 4) ||
+          (data.mode == 'teams' && data.maxPlayers == 6)
+        ) &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= data.maxPlayers &&
+        data.memberUids[0] is string &&
+        data.playerNames is map && data.playerNames.size() <= 6 &&
+        data.playerTeams is map && data.playerTeams.size() <= 6 &&
+        data.playerWeapons is map && data.playerWeapons.size() <= 6 &&
+        data.playerScores is map && data.playerScores.size() <= 6 &&
+        data.playerHp is map && data.playerHp.size() <= 6 &&
+        data.playerKills is map && data.playerKills.size() <= 6 &&
+        data.winnerUid is string && data.winnerUid.size() <= 128 &&
+        data.winnerTeam is string && data.winnerTeam in ['', 'alpha', 'beta'] &&
+        isValidPastOrNowTimestamp(data.createdAt) &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    // --- /users/{userId} ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll([
+          'userId', 'displayName', 'rankName', 'xp', 'level', 'coins',
+          'wins', 'losses', 'kills', 'soloBestWave', 'primaryWeaponId',
+          'secondaryWeaponId', 'selectedPowerUp', 'ownedWeapons', 'dailyClaimDay',
+          'lootBoxesCommon', 'lootBoxesRare', 'lootBoxesEpic', 'lootBoxesLegendary',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'rankName', 'xp', 'level', 'coins',
+          'wins', 'losses', 'kills', 'soloBestWave', 'primaryWeaponId',
+          'secondaryWeaponId', 'selectedPowerUp', 'ownedWeapons', 'dailyClaimDay',
+          'lootBoxesCommon', 'lootBoxesRare', 'lootBoxesEpic', 'lootBoxesLegendary',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().userId == request.auth.uid &&
+        isValidUserProfile(incoming());
+
+      allow update: if isValidUserProfile(incoming()) &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'rankName', 'xp', 'level', 'coins',
+          'wins', 'losses', 'kills', 'soloBestWave', 'primaryWeaponId',
+          'secondaryWeaponId', 'selectedPowerUp', 'ownedWeapons', 'dailyClaimDay',
+          'lootBoxesCommon', 'lootBoxesRare', 'lootBoxesEpic', 'lootBoxesLegendary',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // --- /users/{userId}/weapons/{weaponId} ---
+      match /weapons/{weaponId} {
+        allow get: if isValidId(userId) && isValidWeaponId(weaponId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidWeaponId(weaponId) &&
+          incoming().keys().hasAll(['weaponId', 'upgradeLevel', 'scopeId', 'muzzleId', 'laserId', 'skinId', 'updatedAt']) &&
+          incoming().keys().hasOnly(['weaponId', 'upgradeLevel', 'scopeId', 'muzzleId', 'laserId', 'skinId', 'updatedAt']) &&
+          incoming().weaponId == weaponId &&
+          isValidWeaponConfig(incoming());
+
+        allow update: if isValidWeaponConfig(incoming()) &&
+          isOwner(userId) &&
+          isValidId(userId) &&
+          isValidWeaponId(weaponId) &&
+          incoming().weaponId == existing().weaponId &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'upgradeLevel', 'scopeId', 'muzzleId', 'laserId', 'skinId', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(userId) && isValidWeaponId(weaponId) && isOwner(userId);
+      }
+
+      // --- /users/{userId}/matches/{matchId} ---
+      match /matches/{matchId} {
+        allow get: if isValidId(userId) && isValidId(matchId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(matchId) &&
+          incoming().keys().hasAll([
+            'userId', 'mode', 'result', 'kills', 'score', 'waveReached',
+            'xpEarned', 'coinsEarned', 'weaponUsed', 'roomCode', 'createdAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'mode', 'result', 'kills', 'score', 'waveReached',
+            'xpEarned', 'coinsEarned', 'weaponUsed', 'roomCode', 'createdAt'
+          ]) &&
+          incoming().userId == request.auth.uid &&
+          isValidMatchRecord(incoming());
+
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(matchId) && isOwner(userId);
+      }
+    }
+
+    // --- /leaderboard/{userId} ---
+    match /leaderboard/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && request.query.limit != null && request.query.limit <= 50;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll([
+          'userId', 'displayName', 'rankName', 'score', 'wins', 'kills',
+          'soloBestWave', 'level', 'favoriteWeapon', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'rankName', 'score', 'wins', 'kills',
+          'soloBestWave', 'level', 'favoriteWeapon', 'updatedAt'
+        ]) &&
+        incoming().userId == request.auth.uid &&
+        isValidLeaderboardEntry(incoming());
+
+      allow update: if isValidLeaderboardEntry(incoming()) &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().userId == existing().userId &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'rankName', 'score', 'wins', 'kills',
+          'soloBestWave', 'level', 'favoriteWeapon', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    // --- /rooms/{roomCode} ---
+    match /rooms/{roomCode} {
+      allow get: if isSignedIn() && isValidRoomCode(roomCode);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+        isValidRoomCode(roomCode) &&
+        incoming().keys().hasAll([
+          'hostUid', 'mode', 'status', 'maxPlayers', 'memberUids',
+          'playerNames', 'playerTeams', 'playerWeapons', 'playerScores',
+          'playerHp', 'playerKills', 'winnerUid', 'winnerTeam',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'hostUid', 'mode', 'status', 'maxPlayers', 'memberUids',
+          'playerNames', 'playerTeams', 'playerWeapons', 'playerScores',
+          'playerHp', 'playerKills', 'winnerUid', 'winnerTeam',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().hostUid == request.auth.uid &&
+        incoming().status == 'waiting' &&
+        incoming().memberUids.size() == 1 &&
+        incoming().memberUids[0] == request.auth.uid &&
+        incoming().winnerUid == '' &&
+        incoming().winnerTeam == '' &&
+        isValidGameRoom(incoming());
+
+      allow update: if isValidGameRoom(incoming()) &&
+        isSignedIn() &&
+        isValidRoomCode(roomCode) &&
+        existing().status != 'finished' &&
+        incoming().hostUid == existing().hostUid &&
+        incoming().mode == existing().mode &&
+        incoming().maxPlayers == existing().maxPlayers &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Action 1: Join waiting room (adds self only)
+          (
+            existing().status == 'waiting' &&
+            incoming().status == 'waiting' &&
+            !(request.auth.uid in existing().memberUids) &&
+            request.auth.uid in incoming().memberUids &&
+            incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+            incoming().memberUids.hasAll(existing().memberUids) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'memberUids', 'playerNames', 'playerTeams', 'playerWeapons',
+              'playerScores', 'playerHp', 'playerKills', 'updatedAt'
+            ])
+          ) ||
+          // Action 2: Leave waiting room (removes self only, keeping host)
+          (
+            existing().status == 'waiting' &&
+            incoming().status == 'waiting' &&
+            request.auth.uid in existing().memberUids &&
+            request.auth.uid != existing().hostUid &&
+            !(request.auth.uid in incoming().memberUids) &&
+            incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+            existing().memberUids.hasAll(incoming().memberUids) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'memberUids', 'playerNames', 'playerTeams', 'playerWeapons',
+              'playerScores', 'playerHp', 'playerKills', 'updatedAt'
+            ])
+          ) ||
+          // Action 3: Host updates waiting room (start match or swap weapon/team)
+          (
+            existing().status == 'waiting' &&
+            request.auth.uid == existing().hostUid &&
+            incoming().status in ['waiting', 'playing'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'playerTeams', 'playerWeapons', 'updatedAt'
+            ])
+          ) ||
+          // Action 4: Member updates own team/weapon while waiting
+          (
+            existing().status == 'waiting' &&
+            incoming().status == 'waiting' &&
+            request.auth.uid in existing().memberUids &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'playerTeams', 'playerWeapons', 'updatedAt'
+            ])
+          ) ||
+          // Action 5: Active match combat update (hit, score, kill, swap weapon)
+          (
+            existing().status == 'playing' &&
+            incoming().status == 'playing' &&
+            request.auth.uid in existing().memberUids &&
+            incoming().memberUids == existing().memberUids &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'playerHp', 'playerScores', 'playerKills', 'playerWeapons', 'updatedAt'
+            ])
+          ) ||
+          // Action 6: Finish match (locks terminal status)
+          (
+            existing().status == 'playing' &&
+            incoming().status == 'finished' &&
+            request.auth.uid in existing().memberUids &&
+            incoming().memberUids == existing().memberUids &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'winnerUid', 'winnerTeam', 'playerHp', 'playerScores', 'playerKills', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidRoomCode(roomCode) && request.auth.uid == resource.data.hostUid;
+    }
+  }
+}
