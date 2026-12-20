@@ -49,14 +49,42 @@ const RARITIES = [
 ];
 
 const STORAGE_KEY = 'laser_arena_ar_profile_v1';
+const ROOMS_STORAGE_KEY = 'laser_arena_ar_rooms_v1';
+const TAB_UID_KEY = 'laser_arena_ar_tab_uid_v1';
 const ROOM_CHANNEL = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('laser_arena_rooms') : null;
+
+function getOrCreateTabUid() {
+  const gen = () => 't_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  try {
+    let id = sessionStorage.getItem(TAB_UID_KEY);
+    if (!id) {
+      id = gen();
+      sessionStorage.setItem(TAB_UID_KEY, id);
+    }
+    return id;
+  } catch {
+    return gen();
+  }
+}
+
+const TAB_UID = getOrCreateTabUid();
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 const weaponById = (id) => WEAPONS.find((w) => w.id === id) || WEAPONS[0];
 const skinById = (id) => SKINS.find((s) => s.id === id) || SKINS[0];
 const powerUpById = (id) => POWERUPS.find((p) => p.id === id) || POWERUPS[0];
 const rankForLevel = (lv) => lv >= 20 ? 'أسطورة الأرينا' : lv >= 15 ? 'قائد نخبة' : lv >= 10 ? 'قناص محترف' : lv >= 6 ? 'صياد متقدم' : lv >= 3 ? 'مقاتل' : 'مبتدئ';
-const levelFromXp = (xp) => Math.min(999, 1 + Math.floor(xp / 350));
+const levelFromXp = (xp) => Math.min(999, 1 + Math.floor(Math.max(0, Number(xp) || 0) / 350));
 const epochDay = () => Math.floor(Date.now() / 86400000);
+const defaultWeaponCfg = () => ({ level: 1, scope: 'none', muzzle: 'none', laser: 'none', skin: 'obsidian' });
 
 function defaultProfile() {
   return {
@@ -72,8 +100,8 @@ function defaultProfile() {
     powerUp: 'cooldown',
     owned: ['viper', 'hornet'],
     configs: {
-      viper: { level: 1, scope: 'none', muzzle: 'none', laser: 'none', skin: 'obsidian' },
-      hornet: { level: 1, scope: 'none', muzzle: 'none', laser: 'none', skin: 'obsidian' },
+      viper: defaultWeaponCfg(),
+      hornet: defaultWeaponCfg(),
     },
     boxes: { common: 1, rare: 0, epic: 0, legendary: 0 },
     dailyClaimDay: 0,
@@ -85,21 +113,118 @@ let state = loadProfile();
 let pendingSafetyAction = null;
 let gunsmithDraft = null;
 let activeRoom = null;
-let roomStore = {};
+let roomStore = loadRooms();
 let audioCtx = null;
 
+function toNonNegInt(val, fallback = 0) {
+  const n = Math.floor(Number(val));
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+function normalizeWeaponCfg(raw) {
+  const base = defaultWeaponCfg();
+  if (!raw || typeof raw !== 'object') return base;
+  const lv = Math.floor(Number(raw.level));
+  return {
+    level: Number.isFinite(lv) ? Math.max(1, Math.min(10, lv)) : 1,
+    scope: SCOPES.some((s) => s.id === raw.scope) ? raw.scope : 'none',
+    muzzle: MUZZLES.some((m) => m.id === raw.muzzle) ? raw.muzzle : 'none',
+    laser: LASERS.some((l) => l.id === raw.laser) ? raw.laser : 'none',
+    skin: SKINS.some((s) => s.id === raw.skin) ? raw.skin : 'obsidian',
+  };
+}
+
 function loadProfile() {
+  const base = defaultProfile();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? { ...defaultProfile(), ...JSON.parse(raw) } : defaultProfile();
+    if (!raw) return base;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return base;
+
+    const validWeaponIds = new Set(WEAPONS.map((w) => w.id));
+    const ownedSet = new Set(['viper', 'hornet']);
+    if (Array.isArray(parsed.owned)) {
+      parsed.owned.forEach((id) => {
+        if (validWeaponIds.has(id)) ownedSet.add(id);
+      });
+    }
+    const owned = Array.from(ownedSet);
+
+    const configs = {};
+    const rawConfigs = parsed.configs && typeof parsed.configs === 'object' ? parsed.configs : {};
+    owned.forEach((id) => {
+      configs[id] = normalizeWeaponCfg(rawConfigs[id]);
+    });
+
+    const rawBoxes = parsed.boxes && typeof parsed.boxes === 'object' ? parsed.boxes : {};
+    const boxes = {
+      common: toNonNegInt(rawBoxes.common, base.boxes.common),
+      rare: toNonNegInt(rawBoxes.rare, 0),
+      epic: toNonNegInt(rawBoxes.epic, 0),
+      legendary: toNonNegInt(rawBoxes.legendary, 0),
+    };
+
+    const primary = ownedSet.has(parsed.primary) ? parsed.primary : 'viper';
+    const secondary = ownedSet.has(parsed.secondary) ? parsed.secondary : 'hornet';
+    const powerUp = POWERUPS.some((p) => p.id === parsed.powerUp) ? parsed.powerUp : 'cooldown';
+    const displayName = typeof parsed.displayName === 'string' && parsed.displayName.trim()
+      ? parsed.displayName.trim().slice(0, 24)
+      : base.displayName;
+    const history = Array.isArray(parsed.history)
+      ? parsed.history.filter((h) => h && typeof h === 'object').slice(0, 30)
+      : [];
+
+    return {
+      uid: typeof parsed.uid === 'string' && parsed.uid ? parsed.uid : base.uid,
+      displayName,
+      xp: toNonNegInt(parsed.xp, 0),
+      coins: toNonNegInt(parsed.coins, base.coins),
+      wins: toNonNegInt(parsed.wins, 0),
+      kills: toNonNegInt(parsed.kills, 0),
+      bestWave: toNonNegInt(parsed.bestWave, 0),
+      primary,
+      secondary,
+      powerUp,
+      owned,
+      configs,
+      boxes,
+      dailyClaimDay: toNonNegInt(parsed.dailyClaimDay, 0),
+      history,
+    };
   } catch {
-    return defaultProfile();
+    return base;
   }
 }
 
 function saveProfile() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {}
+}
+
+function loadRooms() {
+  try {
+    const raw = localStorage.getItem(ROOMS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const cutoff = Date.now() - 6 * 3600 * 1000;
+    const clean = {};
+    Object.entries(parsed).forEach(([code, room]) => {
+      if (room && typeof room === 'object' && room.players && typeof room.players === 'object' && (room.updatedAt || 0) >= cutoff) {
+        clean[code] = room;
+      }
+    });
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+function saveRooms(store) {
+  try {
+    localStorage.setItem(ROOMS_STORAGE_KEY, JSON.stringify(store));
   } catch {}
 }
 
@@ -139,9 +264,21 @@ function playSweep(startHz, endHz, ms, vol = 0.16) {
 }
 
 /* ---- Weapon Silhouette Canvas Renderer ---- */
+function roundRectPath(ctx, x, y, w, h, r) {
+  const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
+
 function drawWeaponCanvas(canvas, weaponId, cfg) {
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
+  if (!ctx) return;
   const w = canvas.width, h = canvas.height, cy = h * 0.52;
   const spec = weaponById(weaponId);
   const skin = skinById(cfg?.skin || 'obsidian');
@@ -169,12 +306,12 @@ function drawWeaponCanvas(canvas, weaponId, cfg) {
 
   // Body
   ctx.fillStyle = skin.body;
-  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 8); ctx.fill();
+  roundRectPath(ctx, bx, by, bw, bh, 8); ctx.fill();
   ctx.strokeStyle = skin.accent; ctx.lineWidth = 2; ctx.stroke();
 
   // Plasma strip
   ctx.fillStyle = spec.color;
-  ctx.beginPath(); ctx.roundRect(bx + bw * 0.22, by + bh * 0.36, bw * 0.52, bh * 0.24, 4); ctx.fill();
+  roundRectPath(ctx, bx + bw * 0.22, by + bh * 0.36, bw * 0.52, bh * 0.24, 4); ctx.fill();
 
   // Barrel
   const barX = bx + bw - 2;
@@ -370,8 +507,8 @@ function renderLeaderboard() {
       <div class="inline-row">
         <div class="rank-orb" style="background:rgba(255,184,0,0.2);color:var(--gold)">#1</div>
         <div>
-          <strong>${state.displayName}</strong> <span class="chip cyan-chip">أنت</span>
-          <div class="muted small">${rankForLevel(lv)} • ${state.wins} فوز • ${state.kills} إصابة</div>
+          <strong>${escapeHtml(state.displayName)}</strong> <span class="chip cyan-chip">أنت</span>
+          <div class="muted small">${escapeHtml(rankForLevel(lv))} • ${state.wins} فوز • ${state.kills} إصابة</div>
         </div>
       </div>
       <div class="center"><strong class="gold mono">${myScore}</strong><div class="small muted">نقطة</div></div>
@@ -382,14 +519,22 @@ function renderLeaderboard() {
     hl.innerHTML = '<p class="muted small">لا توجد مباريات مسجلة بعد. ابدأ معركتك الأولى الآن!</p>';
     return;
   }
-  hl.innerHTML = state.history.slice(0, 12).map((h) => `
-    <div class="card row-between">
-      <div>
-        <strong>${h.mode === 'solo' ? `الوضع الفردي (موجة ${h.wave})` : h.mode === 'teams' ? `معركة فرق (${h.code})` : `الكل ضد الكل (${h.code})`}</strong>
-        <div class="muted small">${h.kills} إصابة • +${h.xp} XP • +${h.coins} عملة</div>
-      </div>
-      <span class="chip ${h.won ? 'cyan-chip' : 'coral-badge'}">${h.won ? 'فوز' : h.mode === 'solo' ? 'مكتملة' : 'خسارة'}</span>
-    </div>`).join('');
+  hl.innerHTML = state.history.slice(0, 12).map((h) => {
+    const code = escapeHtml(h.code || '');
+    const title = h.mode === 'solo'
+      ? `الوضع الفردي (موجة ${toNonNegInt(h.wave, 1)})`
+      : h.mode === 'teams'
+        ? `معركة فرق (${code})`
+        : `الكل ضد الكل (${code})`;
+    return `
+      <div class="card row-between">
+        <div>
+          <strong>${title}</strong>
+          <div class="muted small">${toNonNegInt(h.kills, 0)} إصابة • +${toNonNegInt(h.xp, 0)} XP • +${toNonNegInt(h.coins, 0)} عملة</div>
+        </div>
+        <span class="chip ${h.won ? 'cyan-chip' : 'coral-badge'}">${h.won ? 'فوز' : h.mode === 'solo' ? 'مكتملة' : 'خسارة'}</span>
+      </div>`;
+  }).join('');
 }
 
 /* ---- Gunsmith Modal ---- */
@@ -426,18 +571,50 @@ function renderGunsmith() {
   });
 }
 
-/* ---- Multiplayer Rooms (Live BroadcastChannel across tabs) ---- */
+/* ---- Multiplayer Rooms (Live sync across browser tabs via BroadcastChannel + localStorage) ---- */
 function genCode() {
   const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  return Array.from({ length: 4 }, () => c[Math.floor(Math.random() * c.length)]).join('');
+  let code = '';
+  for (let tries = 0; tries < 20; tries++) {
+    code = Array.from({ length: 4 }, () => c[Math.floor(Math.random() * c.length)]).join('');
+    if (!roomStore[code]) return code;
+  }
+  return code;
+}
+
+function handleRoomUpdate(room) {
+  if (!room || !room.code || !room.players || typeof room.players !== 'object') return;
+  roomStore[room.code] = room;
+  if (!activeRoom || activeRoom.code !== room.code) return;
+  if (!room.players[TAB_UID]) return;
+
+  const prevHp = activeRoom.players[TAB_UID]?.hp ?? 100;
+  activeRoom = room;
+  const newHp = activeRoom.players[TAB_UID]?.hp ?? 100;
+  if (newHp < prevHp && battle.active) {
+    battle.hp = newHp;
+    battle.dmgFlash = 0.7;
+    playSweep(190, 70, 180, 0.2);
+  }
+  if (activeRoom.status === 'playing' && !battle.active) {
+    startBattle(activeRoom.mode);
+  } else if (activeRoom.status === 'finished' && battle.active) {
+    const myTeam = activeRoom.players[TAB_UID]?.team;
+    endBattle(activeRoom.winner === TAB_UID || (activeRoom.mode === 'teams' && myTeam && activeRoom.winnerTeam === myTeam));
+  } else if (!document.getElementById('room-view').classList.contains('hidden')) {
+    renderRoom();
+  }
 }
 
 function broadcastRoom(room) {
-  roomStore[room.code] = room;
+  room.updatedAt = Date.now();
+  const latest = loadRooms();
+  roomStore = { ...latest, [room.code]: room };
+  saveRooms(roomStore);
   ROOM_CHANNEL?.postMessage({ type: 'room_update', room });
   if (activeRoom && activeRoom.code === room.code) {
     activeRoom = room;
-    if (room.status === 'playing' && document.getElementById('battle-view').classList.contains('hidden')) {
+    if (room.status === 'playing' && !battle.active) {
       startBattle(room.mode);
     } else if (!document.getElementById('room-view').classList.contains('hidden')) {
       renderRoom();
@@ -448,39 +625,35 @@ function broadcastRoom(room) {
 ROOM_CHANNEL?.addEventListener('message', (ev) => {
   const msg = ev.data;
   if (msg?.type === 'room_update' && msg.room) {
-    roomStore[msg.room.code] = msg.room;
-    if (activeRoom && activeRoom.code === msg.room.code) {
-      const prevHp = activeRoom.players[state.uid]?.hp ?? 100;
-      activeRoom = msg.room;
-      const newHp = activeRoom.players[state.uid]?.hp ?? 100;
-      if (newHp < prevHp && battle.active) {
-        battle.hp = newHp;
-        battle.dmgFlash = 0.7;
-        playSweep(190, 70, 180, 0.2);
-      }
-      if (activeRoom.status === 'playing' && !battle.active) {
-        startBattle(activeRoom.mode);
-      } else if (activeRoom.status === 'finished' && battle.active) {
-        endBattle(activeRoom.winner === state.uid || (activeRoom.mode === 'teams' && activeRoom.winnerTeam === activeRoom.players[state.uid]?.team));
-      } else if (!document.getElementById('room-view').classList.contains('hidden')) {
-        renderRoom();
-      }
-    }
+    handleRoomUpdate(msg.room);
+  } else if (msg?.type === 'room_delete' && msg.code) {
+    delete roomStore[msg.code];
+  }
+});
+
+window.addEventListener('storage', (ev) => {
+  if (ev.key !== ROOMS_STORAGE_KEY) return;
+  const latest = loadRooms();
+  roomStore = latest;
+  if (activeRoom && latest[activeRoom.code]) {
+    handleRoomUpdate(latest[activeRoom.code]);
   }
 });
 
 function createRoom(mode) {
+  roomStore = loadRooms();
   const code = genCode();
   const room = {
     code,
-    host: state.uid,
+    host: TAB_UID,
     mode,
     max: mode === 'teams' ? 6 : 4,
     status: 'waiting',
     winner: '',
     winnerTeam: '',
+    updatedAt: Date.now(),
     players: {
-      [state.uid]: { name: state.displayName, team: mode === 'teams' ? 'alpha' : 'ffa', weapon: state.primary, hp: 100, score: 0, kills: 0 },
+      [TAB_UID]: { name: state.displayName, team: mode === 'teams' ? 'alpha' : 'ffa', weapon: state.primary, hp: 100, score: 0, kills: 0 },
     },
   };
   activeRoom = room;
@@ -493,17 +666,54 @@ function createRoom(mode) {
 function joinRoom(rawCode) {
   const code = rawCode.trim().toUpperCase();
   if (!/^[A-Z0-9]{4}$/.test(code)) return toast('الكود يجب أن يكون 4 أحرف أو أرقام');
+  roomStore = loadRooms();
   const room = roomStore[code];
-  if (!room) return toast(`افتح نافذة ثانية في نفس المتصفح لإنشاء الغرفة ${code} أولاً`);
-  if (Object.keys(room.players).length >= room.max) return toast('الغرفة ممتلئة');
+  if (!room || !room.players || !Object.keys(room.players).length) {
+    return toast(`لم يتم العثور على الغرفة ${code}. أنشئها في تبويب آخر بنفس المتصفح أولاً`);
+  }
+  if (room.status === 'playing') return toast('المباراة بدأت بالفعل في هذه الغرفة');
+  if (room.status === 'finished') return toast('انتهت المباراة في هذه الغرفة');
+  if (!room.players[TAB_UID] && Object.keys(room.players).length >= room.max) return toast('الغرفة ممتلئة');
   const alpha = Object.values(room.players).filter((p) => p.team === 'alpha').length;
   const beta = Object.values(room.players).filter((p) => p.team === 'beta').length;
-  room.players[state.uid] = { name: state.displayName, team: room.mode === 'teams' ? (alpha <= beta ? 'alpha' : 'beta') : 'ffa', weapon: state.primary, hp: 100, score: 0, kills: 0 };
+  room.players[TAB_UID] = {
+    name: state.displayName,
+    team: room.mode === 'teams' ? (alpha <= beta ? 'alpha' : 'beta') : 'ffa',
+    weapon: state.primary,
+    hp: 100,
+    score: 0,
+    kills: 0,
+  };
   activeRoom = room;
   broadcastRoom(room);
   document.getElementById('hub-view').classList.add('hidden');
   document.getElementById('room-view').classList.remove('hidden');
   renderRoom();
+}
+
+function leaveRoom() {
+  if (!activeRoom) return;
+  const code = activeRoom.code;
+  const latest = loadRooms();
+  const room = latest[code] || activeRoom;
+  if (room && room.players) {
+    delete room.players[TAB_UID];
+    const remaining = Object.keys(room.players);
+    if (remaining.length === 0) {
+      delete latest[code];
+      delete roomStore[code];
+      saveRooms(latest);
+      ROOM_CHANNEL?.postMessage({ type: 'room_delete', code });
+    } else {
+      if (room.host === TAB_UID) room.host = remaining[0];
+      room.updatedAt = Date.now();
+      latest[code] = room;
+      roomStore[code] = room;
+      saveRooms(latest);
+      ROOM_CHANNEL?.postMessage({ type: 'room_update', room });
+    }
+  }
+  activeRoom = null;
 }
 
 function renderRoom() {
@@ -516,9 +726,9 @@ function renderRoom() {
   document.getElementById('room-roster').innerHTML = ids.map((uid) => {
     const p = activeRoom.players[uid];
     const color = p.team === 'alpha' ? '#00E5FF' : p.team === 'beta' ? '#FF3D6E' : '#B4FF39';
-    return `<div class="card row-between"><div><strong style="color:${color}">${p.name}${uid === activeRoom.host ? ' ★' : ''}</strong><div class="small muted">${p.team === 'alpha' ? 'فريق ألفا' : p.team === 'beta' ? 'فريق بيتا' : 'مقاتل مستقل'}</div></div><span class="mono muted">${weaponById(p.weapon).name}</span></div>`;
+    return `<div class="card row-between"><div><strong style="color:${color}">${escapeHtml(p.name)}${uid === activeRoom.host ? ' ★' : ''}</strong><div class="small muted">${p.team === 'alpha' ? 'فريق ألفا' : p.team === 'beta' ? 'فريق بيتا' : 'مقاتل مستقل'}</div></div><span class="mono muted">${escapeHtml(weaponById(p.weapon).name)}</span></div>`;
   }).join('');
-  const isHost = activeRoom.host === state.uid;
+  const isHost = activeRoom.host === TAB_UID;
   document.getElementById('btn-room-start').classList.toggle('hidden', !isHost);
   document.getElementById('room-wait-msg').classList.toggle('hidden', isHost);
 }
@@ -556,21 +766,50 @@ function spawnWave(wNum) {
   }
 }
 
-async function enableWebRtcCamera() {
+let lastFpWeaponKey = '';
+
+function requestMotionPermission() {
   try {
-    if (!navigator.mediaDevices?.getUserMedia) return toast('المتصفح لا يدعم WebRTC للكاميرا، تم تفعيل وضع المحاكاة');
+    if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
+      DeviceOrientationEvent.requestPermission().catch(() => {});
+    }
+  } catch {}
+}
+
+function setModeBadge(isCamera) {
+  const badge = document.getElementById('hud-mode-badge');
+  if (isCamera) {
+    badge.textContent = 'كاميرا AR نشطة';
+    badge.style.color = '#B4FF39';
+  } else {
+    badge.textContent = 'وضع المحاكاة';
+    badge.style.color = '#FFB800';
+  }
+}
+
+async function enableWebRtcCamera() {
+  if (battle.cameraActive && battle.stream) return;
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setModeBadge(false);
+      return toast('المتصفح لا يدعم WebRTC للكاميرا، تم تفعيل وضع المحاكاة');
+    }
     const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    if (!battle.active) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    if (battle.stream) battle.stream.getTracks().forEach((t) => t.stop());
     battle.stream = stream;
     battle.cameraActive = true;
-    document.getElementById('camera-video').srcObject = stream;
-    document.getElementById('hud-mode-badge').textContent = 'كاميرا AR نشطة';
-    document.getElementById('hud-mode-badge').style.color = '#B4FF39';
+    const video = document.getElementById('camera-video');
+    video.srcObject = stream;
+    video.play?.().catch(() => {});
+    setModeBadge(true);
   } catch {
     battle.cameraActive = false;
-    document.getElementById('hud-mode-badge').textContent = 'وضع المحاكاة';
-  }
-  if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
-    try { await DeviceOrientationEvent.requestPermission(); } catch {}
+    setModeBadge(false);
+    toast('تعذّر تشغيل الكاميرا — يمكنك اللعب في وضع المحاكاة');
   }
 }
 
@@ -585,51 +824,67 @@ function handleOrientation(e) {
 }
 
 function startBattle(mode) {
+  if (battle.active && battle.raf) cancelAnimationFrame(battle.raf);
   ensureAudio();
   battle.active = true; battle.mode = mode;
   battle.hp = 100; battle.shield = 0; battle.heat = 0; battle.overheated = false;
   battle.wave = 1; battle.kills = 0; battle.score = 0; battle.combo = 0;
   battle.usingPrimary = true; battle.scopeOn = false;
-  battle.dragYaw = 0; battle.dragPitch = 0; battle.originYaw = null;
+  battle.dragYaw = 0; battle.dragPitch = 0;
+  battle.sensorYaw = 0; battle.sensorPitch = 0;
+  battle.originYaw = null; battle.originPitch = null;
+  battle.lastShot = 0; battle.beamAlpha = 0; battle.recoil = 0;
+  battle.dmgFlash = 0; battle.flashAlpha = 0; battle.smokeAlpha = 0;
   battle.puReadyAt = 0; battle.stunUntil = 0; battle.smokeUntil = 0;
+  battle.t = 0; battle.lastFrame = 0;
+  lastFpWeaponKey = '';
 
   if (mode === 'solo') spawnWave(1);
   else battle.targets = [];
 
+  setModeBadge(false);
   document.getElementById('hub-view').classList.add('hidden');
   document.getElementById('room-view').classList.add('hidden');
   document.getElementById('battle-view').classList.remove('hidden');
   document.getElementById('match-over-modal').classList.add('hidden');
 
+  window.removeEventListener('deviceorientation', handleOrientation);
   window.addEventListener('deviceorientation', handleOrientation);
   enableWebRtcCamera();
   resizeArena();
   updateBattleHud();
-  battleLoop();
+  battle.raf = requestAnimationFrame(battleLoop);
 }
 
 function exitBattle() {
   battle.active = false;
   cancelAnimationFrame(battle.raf);
+  battle.raf = null;
   window.removeEventListener('deviceorientation', handleOrientation);
   if (battle.stream) { battle.stream.getTracks().forEach((t) => t.stop()); battle.stream = null; battle.cameraActive = false; }
   document.getElementById('camera-video').srcObject = null;
+  document.getElementById('fx-damage').style.opacity = 0;
+  document.getElementById('fx-flash').style.opacity = 0;
+  document.getElementById('fx-smoke').style.opacity = 0;
+  document.getElementById('hit-marker').classList.add('hidden');
+  document.getElementById('powerup-banner').classList.add('hidden');
   document.getElementById('battle-view').classList.add('hidden');
   document.getElementById('room-view').classList.add('hidden');
   document.getElementById('hub-view').classList.remove('hidden');
-  activeRoom = null;
+  leaveRoom();
   renderAll();
 }
 
 function resizeArena() {
-  arenaCanvas.width = window.innerWidth * Math.min(window.devicePixelRatio || 1, 2);
-  arenaCanvas.height = window.innerHeight * Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  arenaCanvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
+  arenaCanvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
 }
 window.addEventListener('resize', resizeArena);
 
 function currentWeaponAndCfg() {
   const id = battle.usingPrimary ? state.primary : state.secondary;
-  return { spec: weaponById(id), cfg: state.configs[id] || { level: 1, scope: 'none', muzzle: 'none', laser: 'none', skin: 'obsidian' } };
+  return { spec: weaponById(id), cfg: state.configs[id] || defaultWeaponCfg() };
 }
 
 function updateBattleHud() {
@@ -656,7 +911,11 @@ function updateBattleHud() {
   const cdRem = Math.max(0, Math.ceil((battle.puReadyAt - Date.now()) / 1000));
   document.getElementById('powerup-cd-text').textContent = cdRem === 0 ? 'جاهز' : `${cdRem}s`;
 
-  drawWeaponCanvas(fpCanvas, spec.id, cfg);
+  const fpKey = `${spec.id}:${cfg.skin}:${cfg.scope}:${cfg.muzzle}:${cfg.laser}`;
+  if (fpKey !== lastFpWeaponKey) {
+    lastFpWeaponKey = fpKey;
+    drawWeaponCanvas(fpCanvas, spec.id, cfg);
+  }
   fpCanvas.style.transform = `translateX(-45%) translateY(${battle.recoil}px)`;
 }
 
@@ -678,10 +937,10 @@ function showBanner(txt) {
 
 function liveTargets() {
   if (battle.mode === 'solo') return battle.targets;
-  if (!activeRoom) return [];
-  const myTeam = activeRoom.players[state.uid]?.team || 'ffa';
+  if (!activeRoom || !activeRoom.players) return [];
+  const myTeam = activeRoom.players[TAB_UID]?.team || 'ffa';
   return Object.entries(activeRoom.players)
-    .filter(([uid, p]) => uid !== state.uid && p.hp > 0 && (battle.mode !== 'teams' || p.team !== myTeam))
+    .filter(([uid, p]) => uid !== TAB_UID && p && p.hp > 0 && (battle.mode !== 'teams' || p.team !== myTeam))
     .map(([uid, p], i) => ({
       id: uid, label: p.name, yaw: -26 + i * 24, pitch: -2 + (i % 2) * 8,
       hp: p.hp, maxHp: 100, human: true, phase: i * 1.8, flash: 0,
@@ -736,22 +995,27 @@ function fireShot() {
       battle.score += pts; playSweep(1350, 1850, 65, 0.16);
       showHit(crit ? `إصابة حرجة! -${dmg}` : `-${dmg}`);
     }
-  } else if (activeRoom) {
+  } else if (activeRoom && activeRoom.players) {
+    const latestRoom = loadRooms()[activeRoom.code];
+    if (latestRoom && latestRoom.players) {
+      activeRoom.players = { ...latestRoom.players, ...activeRoom.players };
+    }
     const p = activeRoom.players[hit.id];
-    if (p) {
+    const me = activeRoom.players[TAB_UID];
+    if (p && me) {
       p.hp = Math.max(0, p.hp - dmg);
-      activeRoom.players[state.uid].score += pts;
+      me.score += pts;
       battle.score += pts;
       if (p.hp === 0) {
-        battle.kills += 1; activeRoom.players[state.uid].kills += 1;
+        battle.kills += 1; me.kills += 1;
         playSweep(520, 110, 220, 0.24); showHit(`تم إقصاء ${p.name}!`);
       } else {
         playSweep(1350, 1850, 65, 0.16); showHit(crit ? `حرجة! -${dmg}` : `-${dmg}`);
       }
       if (liveTargets().length === 0) {
         activeRoom.status = 'finished';
-        activeRoom.winner = state.uid;
-        activeRoom.winnerTeam = activeRoom.players[state.uid].team;
+        activeRoom.winner = TAB_UID;
+        activeRoom.winnerTeam = me.team;
         broadcastRoom(activeRoom);
         endBattle(true);
       } else {
@@ -762,7 +1026,10 @@ function fireShot() {
 }
 
 function endBattle(won) {
+  if (!battle.active) return;
   battle.active = false;
+  cancelAnimationFrame(battle.raf);
+  battle.raf = null;
   const xpEarned = 80 + battle.kills * 28 + (battle.mode === 'solo' ? battle.wave * 40 : 0) + (won ? 120 : 0);
   const coinsEarned = 50 + battle.kills * 14 + (battle.mode === 'solo' ? battle.wave * 25 : 0) + (won ? 90 : 0);
   const oldLv = levelFromXp(state.xp);
@@ -770,36 +1037,44 @@ function endBattle(won) {
   if (won) state.wins += 1;
   if (battle.mode === 'solo') state.bestWave = Math.max(state.bestWave, battle.wave);
   let boxNote = '';
-  if (won || levelFromXp(state.xp) > oldLv) { state.boxes.rare += 1; boxNote = ' + صندوق نادر!'; }
-  else if (battle.kills >= 4) { state.boxes.common += 1; boxNote = ' + صندوق عادي!'; }
+  if (won || levelFromXp(state.xp) > oldLv) { state.boxes.rare = (state.boxes.rare || 0) + 1; boxNote = ' + صندوق نادر!'; }
+  else if (battle.kills >= 4) { state.boxes.common = (state.boxes.common || 0) + 1; boxNote = ' + صندوق عادي!'; }
   state.history.unshift({ mode: battle.mode, won, kills: battle.kills, wave: battle.wave, xp: xpEarned, coins: coinsEarned, code: activeRoom?.code || '' });
+  if (state.history.length > 30) state.history = state.history.slice(0, 30);
   saveProfile();
 
   document.getElementById('match-over-title').textContent = battle.mode === 'solo' ? 'انتهت معركة الدرونز' : won ? 'انتصار ساحق!' : 'انتهت المباراة';
   document.getElementById('match-over-score').textContent = `${battle.score} PTS`;
   document.getElementById('match-over-kills').textContent = battle.kills;
   document.getElementById('match-over-wave').textContent = battle.wave;
+  document.getElementById('match-over-wave-pill').classList.toggle('hidden', battle.mode !== 'solo');
   document.getElementById('match-over-reward').textContent = `+${xpEarned} XP • +${coinsEarned} عملة${boxNote}`;
   document.getElementById('match-over-modal').classList.remove('hidden');
 }
 
-function battleLoop() {
+function battleLoop(ts) {
   if (!battle.active) return;
-  battle.t += 0.032;
+  const frameNow = typeof ts === 'number' ? ts : performance.now();
+  const dt = battle.lastFrame ? Math.min(0.05, Math.max(0.001, (frameNow - battle.lastFrame) / 1000)) : 1 / 60;
+  battle.lastFrame = frameNow;
+  const step = dt * 60;
+
+  battle.t += 0.032 * step;
   battle.yaw = battle.sensorYaw + battle.dragYaw;
   battle.pitch = Math.max(-42, Math.min(42, battle.sensorPitch + battle.dragPitch));
-  battle.heat = Math.max(0, battle.heat - (battle.overheated ? 0.014 : 0.009));
+  battle.heat = Math.max(0, battle.heat - (battle.overheated ? 0.014 : 0.009) * step);
   if (battle.overheated && battle.heat <= 0.15) battle.overheated = false;
-  battle.beamAlpha = Math.max(0, battle.beamAlpha - 0.12);
-  battle.recoil = Math.max(0, battle.recoil - 2.6);
-  battle.dmgFlash = Math.max(0, battle.dmgFlash - 0.05);
-  battle.flashAlpha = Math.max(0, battle.flashAlpha - 0.03);
+  battle.beamAlpha = Math.max(0, battle.beamAlpha - 0.12 * step);
+  battle.recoil = Math.max(0, battle.recoil - 2.6 * step);
+  battle.dmgFlash = Math.max(0, battle.dmgFlash - 0.05 * step);
+  battle.flashAlpha = Math.max(0, battle.flashAlpha - 0.03 * step);
   const now = Date.now();
-  battle.smokeAlpha = now < battle.smokeUntil ? 0.48 : Math.max(0, battle.smokeAlpha - 0.03);
+  battle.smokeAlpha = now < battle.smokeUntil ? 0.48 : Math.max(0, battle.smokeAlpha - 0.03 * step);
 
   // Enemy counter-fire
   if (battle.mode === 'solo' && now > battle.stunUntil && now > battle.smokeUntil && battle.targets.length) {
-    if (Math.random() < Math.min(0.025, 0.006 + battle.wave * 0.002)) {
+    const chance = 1 - Math.pow(1 - Math.min(0.025, 0.006 + battle.wave * 0.002), step);
+    if (Math.random() < chance) {
       const dmg = battle.targets.some((t) => t.boss) ? 9 : 6;
       battle.dmgFlash = 0.65; playSweep(190, 70, 170, 0.18);
       if (battle.shield > 0) battle.shield = Math.max(0, battle.shield - dmg);
@@ -911,19 +1186,24 @@ function battleLoop() {
 }
 
 /* ---- Drag-to-Aim Fallback ---- */
-let dragging = false, lastX = 0, lastY = 0;
+let dragging = false, activePointerId = null, lastX = 0, lastY = 0;
 const bv = document.getElementById('battle-view');
 bv.addEventListener('pointerdown', (e) => {
-  if (e.target.closest('button')) return;
-  dragging = true; lastX = e.clientX; lastY = e.clientY;
+  if (e.target.closest('button') || dragging) return;
+  dragging = true; activePointerId = e.pointerId; lastX = e.clientX; lastY = e.clientY;
 });
 window.addEventListener('pointermove', (e) => {
-  if (!dragging || !battle.active) return;
+  if (!dragging || !battle.active || e.pointerId !== activePointerId) return;
   battle.dragYaw = Math.max(-65, Math.min(65, battle.dragYaw - (e.clientX - lastX) * 0.16));
   battle.dragPitch = Math.max(-38, Math.min(38, battle.dragPitch - (e.clientY - lastY) * 0.12));
   lastX = e.clientX; lastY = e.clientY;
 });
-window.addEventListener('pointerup', () => { dragging = false; });
+const endDrag = (e) => {
+  if (activePointerId !== null && e.pointerId !== activePointerId) return;
+  dragging = false; activePointerId = null;
+};
+window.addEventListener('pointerup', endDrag);
+window.addEventListener('pointercancel', endDrag);
 
 /* ---- Event Wiring ---- */
 document.querySelectorAll('.nav-btn').forEach((btn) => {
@@ -943,14 +1223,24 @@ document.getElementById('btn-save-name').addEventListener('click', () => {
 });
 document.getElementById('btn-claim-daily').addEventListener('click', () => {
   if (state.dailyClaimDay >= epochDay()) return;
-  state.dailyClaimDay = epochDay(); state.coins += 180; state.boxes.common += 1;
-  if (Math.random() < 0.35) state.boxes.rare += 1;
+  state.dailyClaimDay = epochDay();
+  state.coins += 180;
+  state.boxes.common = (state.boxes.common || 0) + 1;
+  if (Math.random() < 0.35) state.boxes.rare = (state.boxes.rare || 0) + 1;
   saveProfile(); renderAll(); playSweep(523, 880, 180, 0.2); toast('تم استلام مكافأة اليوم!');
 });
 
+document.getElementById('callsign-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') document.getElementById('btn-save-name').click();
+});
+
 function askSafety(action) { pendingSafetyAction = action; document.getElementById('safety-modal').classList.remove('hidden'); }
-document.getElementById('btn-safety-cancel').addEventListener('click', () => document.getElementById('safety-modal').classList.add('hidden'));
+document.getElementById('btn-safety-cancel').addEventListener('click', () => {
+  pendingSafetyAction = null;
+  document.getElementById('safety-modal').classList.add('hidden');
+});
 document.getElementById('btn-safety-confirm').addEventListener('click', () => {
+  requestMotionPermission();
   document.getElementById('safety-modal').classList.add('hidden');
   const fn = pendingSafetyAction; pendingSafetyAction = null; fn?.();
 });
@@ -959,39 +1249,87 @@ document.getElementById('btn-mode-solo').addEventListener('click', () => askSafe
 document.getElementById('btn-mode-ffa').addEventListener('click', () => askSafety(() => createRoom('ffa')));
 document.getElementById('btn-mode-teams').addEventListener('click', () => askSafety(() => createRoom('teams')));
 
-document.getElementById('btn-open-join').addEventListener('click', () => document.getElementById('join-modal').classList.remove('hidden'));
+document.getElementById('btn-open-join').addEventListener('click', () => {
+  const input = document.getElementById('join-code-input');
+  input.value = '';
+  document.getElementById('join-modal').classList.remove('hidden');
+  setTimeout(() => input.focus(), 50);
+});
 document.getElementById('btn-join-cancel').addEventListener('click', () => document.getElementById('join-modal').classList.add('hidden'));
+document.getElementById('join-code-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') document.getElementById('btn-join-confirm').click();
+});
 document.getElementById('btn-join-confirm').addEventListener('click', () => {
-  const code = document.getElementById('join-code-input').value;
+  const code = document.getElementById('join-code-input').value.trim().toUpperCase();
+  if (!/^[A-Z0-9]{4}$/.test(code)) return toast('الكود يجب أن يكون 4 أحرف أو أرقام');
   document.getElementById('join-modal').classList.add('hidden');
   askSafety(() => joinRoom(code));
 });
 
 document.getElementById('btn-copy-code').addEventListener('click', () => {
-  if (activeRoom) navigator.clipboard?.writeText(activeRoom.code).then(() => toast(`تم نسخ ${activeRoom.code}`));
+  if (!activeRoom) return;
+  const code = activeRoom.code;
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(code).then(() => toast(`تم نسخ ${code}`)).catch(() => toast(`الكود: ${code}`));
+  } else {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = code;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      toast(`تم نسخ ${code}`);
+    } catch {
+      toast(`الكود: ${code}`);
+    }
+  }
 });
+function mutateMyRoom(mutator) {
+  if (!activeRoom) return;
+  const latest = loadRooms()[activeRoom.code] || activeRoom;
+  if (!latest.players || !latest.players[TAB_UID]) return;
+  mutator(latest);
+  activeRoom = latest;
+  broadcastRoom(latest);
+}
+
 document.getElementById('btn-team-alpha').addEventListener('click', () => {
-  if (activeRoom) { activeRoom.players[state.uid].team = 'alpha'; broadcastRoom(activeRoom); }
+  mutateMyRoom((room) => { room.players[TAB_UID].team = 'alpha'; });
 });
 document.getElementById('btn-team-beta').addEventListener('click', () => {
-  if (activeRoom) { activeRoom.players[state.uid].team = 'beta'; broadcastRoom(activeRoom); }
+  mutateMyRoom((room) => { room.players[TAB_UID].team = 'beta'; });
 });
 document.getElementById('btn-room-start').addEventListener('click', () => {
-  if (activeRoom) { activeRoom.status = 'playing'; broadcastRoom(activeRoom); startBattle(activeRoom.mode); }
+  mutateMyRoom((room) => { room.status = 'playing'; });
 });
 document.getElementById('btn-room-leave').addEventListener('click', () => {
-  activeRoom = null;
+  leaveRoom();
   document.getElementById('room-view').classList.add('hidden');
   document.getElementById('hub-view').classList.remove('hidden');
 });
 
 document.getElementById('btn-fire').addEventListener('click', fireShot);
-document.getElementById('btn-swap-weapon').addEventListener('click', () => { battle.usingPrimary = !battle.usingPrimary; updateBattleHud(); });
-document.getElementById('btn-scope-toggle').addEventListener('click', () => { battle.scopeOn = !battle.scopeOn; updateBattleHud(); });
-document.getElementById('btn-enable-camera').addEventListener('click', enableWebRtcCamera);
+document.getElementById('btn-swap-weapon').addEventListener('click', () => {
+  if (!battle.active) return;
+  battle.usingPrimary = !battle.usingPrimary;
+  updateBattleHud();
+});
+document.getElementById('btn-scope-toggle').addEventListener('click', () => {
+  if (!battle.active) return;
+  battle.scopeOn = !battle.scopeOn;
+  updateBattleHud();
+});
+document.getElementById('btn-enable-camera').addEventListener('click', () => {
+  requestMotionPermission();
+  enableWebRtcCamera();
+});
 document.getElementById('btn-arena-exit').addEventListener('click', exitBattle);
 document.getElementById('btn-match-return').addEventListener('click', exitBattle);
 document.getElementById('btn-powerup-fire').addEventListener('click', () => {
+  if (!battle.active) return;
   const now = Date.now();
   if (now < battle.puReadyAt) return;
   const pu = powerUpById(state.powerUp);
@@ -1004,6 +1342,7 @@ document.getElementById('btn-powerup-fire').addEventListener('click', () => {
 });
 
 document.getElementById('btn-gs-upgrade').addEventListener('click', () => {
+  if (!gunsmithDraft) return;
   const { cfg } = gunsmithDraft;
   const cost = cfg.level * 140;
   if (cfg.level >= 10) return;
@@ -1013,6 +1352,7 @@ document.getElementById('btn-gs-upgrade').addEventListener('click', () => {
   saveProfile(); renderGunsmith(); renderAll(); toast(`تمت الترقية إلى Lv.${cfg.level}!`);
 });
 document.getElementById('btn-gs-save').addEventListener('click', () => {
+  if (!gunsmithDraft) return;
   state.configs[gunsmithDraft.weaponId] = { ...gunsmithDraft.cfg };
   saveProfile(); renderAll();
   document.getElementById('gunsmith-modal').classList.add('hidden');
@@ -1020,5 +1360,13 @@ document.getElementById('btn-gs-save').addEventListener('click', () => {
 });
 document.getElementById('btn-gs-close').addEventListener('click', () => document.getElementById('gunsmith-modal').classList.add('hidden'));
 document.getElementById('btn-loot-dismiss').addEventListener('click', () => document.getElementById('loot-modal').classList.add('hidden'));
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  ['safety-modal', 'join-modal', 'gunsmith-modal', 'loot-modal'].forEach((id) => {
+    document.getElementById(id)?.classList.add('hidden');
+  });
+  pendingSafetyAction = null;
+});
 
 renderAll();

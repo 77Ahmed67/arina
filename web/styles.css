@@ -45,6 +45,7 @@ html, body {
 
 .app-shell {
   width: 100%;
+  height: 100vh;
   height: 100dvh;
   position: relative;
   background: radial-gradient(circle at top, #0E1D36 0%, var(--void) 55%);
@@ -108,6 +109,7 @@ html, body {
 .xp-fill { height: 100%; width: 15%; background: linear-gradient(90deg, var(--cyan), var(--lime)); transition: width 0.3s ease; }
 
 .stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.match-stats { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
 .stat-pill {
   background: var(--void); border: 1px solid var(--outline); border-radius: 12px;
   padding: 8px; display: flex; flex-direction: column; align-items: center;
@@ -175,7 +177,11 @@ input[type="text"] {
   flex: 1; background: var(--void); border: 1px solid var(--outline); color: #fff;
   border-radius: 12px; padding: 10px 12px; font-family: inherit; font-size: 14px;
 }
-.code-input { text-align: center; font-size: 28px !important; letter-spacing: 8px; text-transform: uppercase; font-weight: 700; }
+.code-input {
+  text-align: center; font-size: 28px !important; letter-spacing: 8px;
+  padding-inline-start: 20px !important; text-transform: uppercase; font-weight: 700;
+  direction: ltr; unicode-bidi: embed;
+}
 
 .footer-credit { text-align: center; font-size: 11px; color: var(--muted); margin: 4px 0; }
 
@@ -225,7 +231,10 @@ input[type="text"] {
 }
 .room-top { display: flex; align-items: center; justify-content: space-between; }
 .room-code-card { text-align: center; border-color: var(--cyan); display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.room-code { font-size: 46px; font-weight: 700; letter-spacing: 12px; color: var(--cyan); }
+.room-code {
+  font-size: 46px; font-weight: 700; letter-spacing: 12px; color: var(--cyan);
+  direction: ltr; unicode-bidi: embed; padding-left: 12px;
+}
 
 /* Weapon / Loot / Leaderboard rows */
 .weapon-card { display: flex; flex-direction: column; gap: 10px; }
@@ -262,7 +271,7 @@ input[type="text"] {
 .arena-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .fp-weapon-canvas {
   position: absolute; bottom: 8px; left: 50%; transform: translateX(-45%);
-  width: 260px; height: 124px; pointer-events: none; transition: transform 0.08s ease;
+  width: 260px; height: 124px; pointer-events: none; will-change: transform;
 }
 
 .fx-layer { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.1s linear; }
@@ -336,6 +345,7 @@ input[type="text"] {
   background: radial-gradient(circle, var(--cyan), rgba(0, 229, 255, 0.4));
   color: var(--void); font-family: inherit; font-weight: 800; font-size: 17px; cursor: pointer;
   box-shadow: 0 0 28px rgba(0, 229, 255, 0.55);
+  touch-action: manipulation;
 }
 .fire-btn.overheated { background: rgba(255, 61, 110, 0.45); border-color: var(--coral); color: #fff; }
 
@@ -344,7 +354,10 @@ input[type="text"] {
   position: fixed; inset: 0; background: rgba(7, 11, 20, 0.86);
   display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 80;
 }
-.modal-card { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 12px; max-height: 90dvh; overflow-y: auto; }
+.modal-card {
+  width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 12px;
+  max-height: 90vh; max-height: 90dvh; overflow-y: auto;
+}
 .gunsmith-card { max-width: 480px; }
 .match-score { font-size: 38px; font-weight: 700; }
 .loot-reveal-icon { font-size: 56px; }

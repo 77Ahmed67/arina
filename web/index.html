@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070B14" />
   <meta name="description" content="ليزر أرينا AR — لعبة تصويب وأكشن جماعية بالواقع المعزز باستخدام كاميرا المتصفح ومستشعرات الحركة." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23070B14'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%2300E5FF' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%23FF3D6E'/%3E%3Cpath d='M32 6v10M32 48v10M6 32h10M48 32h10' stroke='%23B4FF39' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
   <title>ليزر أرينا AR</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -268,9 +269,9 @@
         <div class="card modal-card center">
           <h2 id="match-over-title" class="lime">انتهت معركة الدرونز</h2>
           <div id="match-over-score" class="match-score gold mono">0 PTS</div>
-          <div class="stats-row">
+          <div id="match-over-stats" class="stats-row match-stats">
             <div class="stat-pill"><span id="match-over-kills" class="stat-val white mono">0</span><span class="stat-lbl">إقصاء</span></div>
-            <div class="stat-pill"><span id="match-over-wave" class="stat-val cyan mono">1</span><span class="stat-lbl">موجة</span></div>
+            <div id="match-over-wave-pill" class="stat-pill"><span id="match-over-wave" class="stat-val cyan mono">1</span><span class="stat-lbl">موجة</span></div>
           </div>
           <p id="match-over-reward" class="muted"></p>
           <button id="btn-match-return" class="btn btn-cyan full-width" type="button">العودة إلى الساحة</button>
@@ -295,7 +296,7 @@
       <div class="card modal-card">
         <h2>دخول غرفة خاصة</h2>
         <p class="muted small">أدخل الكود المكون من 4 أحرف أو أرقام:</p>
-        <input id="join-code-input" type="text" maxlength="4" class="code-input mono" placeholder="A7K9" />
+        <input id="join-code-input" type="text" maxlength="4" class="code-input mono" placeholder="A7K9" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" />
         <div class="inline-row">
           <button id="btn-join-cancel" class="btn btn-outline full-width" type="button">إلغاء</button>
           <button id="btn-join-confirm" class="btn btn-cyan full-width" type="button">دخول</button>
